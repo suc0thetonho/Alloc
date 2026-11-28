@@ -202,3 +202,27 @@ Para iniciar o servidor a partir do build de produção:
 npm start
 ```
 
+## Solicitações e aprovações
+
+`POST /api/v1/orders` é público e aceita o contrato de `customer`, `items`,
+`period` e `deliveryLocation`. A solicitação recebe um protocolo e permanece
+`PENDING`; ela não reduz estoque antes da aprovação.
+
+As rotas administrativas abaixo exigem `Authorization: Bearer <token>`:
+
+- `GET /api/v1/admin/orders` e `GET /api/v1/admin/orders/:id`
+- `PATCH /api/v1/admin/orders/:id/approve`
+- `PATCH /api/v1/admin/orders/:id/reject` com `{ "reason": "..." }`
+
+A aprovação bloqueia a solicitação e a máquina durante a verificação de
+capacidade, cria a alocação e muda o status para `APPROVED`. A resposta inclui
+texto e link pré-formatado para WhatsApp. A recusa muda o status para
+`REJECTED` sem criar alocação.
+
+## Homologação local
+
+Para iniciar PostgreSQL e backend com Docker, consulte
+[docs/deploy-staging.md](../docs/deploy-staging.md). O compose executa as
+migrations versionadas e permite validar health check, catálogo e fluxo de
+solicitação sem CI/CD.
+

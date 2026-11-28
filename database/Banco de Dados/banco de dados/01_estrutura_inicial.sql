@@ -64,14 +64,18 @@ CREATE TABLE maquinas (
 
 CREATE TABLE solicitacoes (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    protocolo VARCHAR(32) NOT NULL UNIQUE,
     maquina_id BIGINT NOT NULL REFERENCES maquinas(id),
     nome_cliente VARCHAR(120) NOT NULL,
     telefone_cliente VARCHAR(25) NOT NULL,
+    email_cliente VARCHAR(255),
     local_servico VARCHAR(160), -- opcional como no prototipo
+    observacoes TEXT,
     data_inicio DATE NOT NULL,
     data_fim DATE NOT NULL,
     quantidade INTEGER NOT NULL DEFAULT 1,
     status VARCHAR(12) NOT NULL DEFAULT 'pendente',
+    motivo_recusa VARCHAR(500),
     criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT ck_solicitacoes_datas CHECK (data_fim >= data_inicio),
     CONSTRAINT ck_solicitacoes_qtd CHECK (quantidade > 0),
