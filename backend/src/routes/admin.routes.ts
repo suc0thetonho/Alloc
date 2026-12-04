@@ -14,6 +14,12 @@ import {
   listAllocationsController,
   updateAllocationController,
 } from '../controllers/allocations.controller';
+import {
+  approveOrderController,
+  getOrderController,
+  listOrdersController,
+  rejectOrderController,
+} from '../controllers/orders.controller';
 
 const adminRoutes = Router();
 
@@ -32,5 +38,9 @@ adminRoutes.get('/allocations/:id', getAllocationController);
 adminRoutes.put('/allocations/:id', updateAllocationController);
 adminRoutes.patch('/allocations/:id', updateAllocationController);
 adminRoutes.patch('/allocations/:id/return', closeAllocationController);
+adminRoutes.get('/orders', listOrdersController);
+adminRoutes.get('/orders/:id', getOrderController);
+adminRoutes.patch('/orders/:id/approve', approveOrderController);
+adminRoutes.patch('/orders/:id/reject', rejectOrderController);
 
 export default adminRoutes;

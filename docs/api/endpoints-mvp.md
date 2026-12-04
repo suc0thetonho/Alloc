@@ -250,7 +250,8 @@ Todas as respostas HTTP utilizam o formato JSON sob um envelope uniforme:
 {
   "success": true,
   "data": {
-    "orderId": "ord_01h8z...",
+    "orderId": "21",
+    "protocol": "REQ-MX88SMKX-339773",
     "status": "PENDING",
     "createdAt": "2026-11-01T16:30:00.000Z",
     "message": "Solicitação enviada com sucesso! Nossa equipe entrará em contato via WhatsApp para confirmar a locação."
@@ -376,9 +377,9 @@ Todas as respostas HTTP utilizam o formato JSON sob um envelope uniforme:
 - **Método / Rota:** `GET /api/v1/admin/orders`
 - **Permissão:** `ADMIN`
 - **Query Parameters:**
-  - `status`: `PENDING` | `APPROVED` | `REJECTED` | `CANCELLED`
+  - `status`: `PENDING` | `APPROVED` | `REJECTED`
   - `startDate`, `endDate`: filtro por período pretendido.
-  - `page`, `limit`
+  - `page`, `limit` (padrão `1` e `12`; `limit` máximo `100`)
 
 #### Detalhe da Solicitação com Verificação de Estoque
 - **Método / Rota:** `GET /api/v1/admin/orders/:id`
@@ -509,7 +510,7 @@ Os campos deste contrato foram compatibilizados com as entidades modeladas para 
 2. **`User` (Admin)**: `id`, `name`, `email`, `password_hash`, `role`.
 3. **`Partner`**: `id`, `name`, `document`, `phone`, `email`, `notes`.
 4. **`Machine`**: `id`, `name`, `type`, `brand`, `model`, `purpose`, `description`, `applications`, `specifications`, `image_url`, `total_units`, `maintenance_units`, `origin_type` (`OWN` ou `PARTNER`), `partner_id`.
-5. **`Order` (Solicitação)**: `id`, `customer_name`, `customer_phone`, `customer_email`, `status` (`PENDING`, `APPROVED`, `REJECTED`, `CANCELLED`), `start_date`, `end_date`, `delivery_address`, `rejection_reason`.
+5. **`Order` (Solicitação)**: `id`, `protocol`, `customer_name`, `customer_phone`, `customer_email`, `status` (`PENDING`, `APPROVED`, `REJECTED`), `start_date`, `end_date`, `delivery_address`, `rejection_reason`.
 6. **`OrderItem`**: `id`, `order_id`, `machine_id`, `quantity`.
 7. **`Allocation`**: `id`, `order_id`, `machine_id`, `quantity`, `start_date`, `end_date`, `status` (`ACTIVE`, `COMPLETED`, `CANCELLED`).
 

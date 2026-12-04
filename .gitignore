@@ -10,6 +10,7 @@ coverage/
 # Environment files and secrets
 .env
 .env*.local
+.env.staging
 *.pem
 *.key
 
