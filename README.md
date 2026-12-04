@@ -101,3 +101,10 @@ npm test
 - **Board é a fonte da verdade:** Se não está no board, não está sendo feito.
 - **Respeito ao WIP:** Não puxar tarefas além do limite combinado.
 - **Commits descritivos:** Seguir o padrão acima para facilitar o entendimento do histórico.
+
+## Execucao local da entrega backend
+
+O backend possui build, testes e um ambiente de homologacao reproduzivel em
+Docker. Consulte [backend/README.md](backend/README.md) e
+[docs/deploy-staging.md](docs/deploy-staging.md) para configurar variaveis,
+executar migrations e validar as rotas antes de publicar.

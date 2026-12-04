@@ -35,9 +35,9 @@ VALUES
 
 -- Um pedido pendente: NAO reduz disponibilidade.
 INSERT INTO solicitacoes
-  (maquina_id, nome_cliente, telefone_cliente, local_servico, data_inicio, data_fim, quantidade)
+  (protocolo, maquina_id, nome_cliente, telefone_cliente, local_servico, data_inicio, data_fim, quantidade)
 VALUES
-  ((SELECT id FROM maquinas WHERE nome='Retroescavadeira' ORDER BY id LIMIT 1),
+  ('REQ-DEMO-001', (SELECT id FROM maquinas WHERE nome='Retroescavadeira' ORDER BY id LIMIT 1),
    'Cliente de teste', '(87) 99999-0000', NULL, DATE '2026-11-10', DATE '2026-11-12', 1);
 
 -- Uma alocacao criada diretamente pelo administrador: reduz a disponibilidade nesse periodo.

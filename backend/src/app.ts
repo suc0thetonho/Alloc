@@ -7,6 +7,7 @@ import healthRoutes from './routes/health.routes';
 const app: Application = express();
 
 // Middlewares essenciais
+app.set('trust proxy', env.TRUST_PROXY_HOPS);
 app.use(cors({ origin: env.CORS_ORIGIN }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -26,7 +27,14 @@ app.use((_req: Request, res: Response) => {
 });
 
 // Middleware de tratamento global de erros
-app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Response, _next: NextFunction) => {
+  if (err.type === 'entity.parse.failed') {
+    res.status(400).json({
+      success: false,
+      error: { code: 'INVALID_JSON', message: 'O corpo da requisicao deve conter JSON valido.' },
+    });
+    return;
+  }
   console.error('Erro não tratado:', err);
   res.status(500).json({
     status: 'error',
