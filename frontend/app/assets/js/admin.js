@@ -35,7 +35,7 @@ ALLOC LINK — PAINEL ADMINISTRATIVO
         const [company, machines, requests, bookings] =
             await Promise.all([
                 api().getCompany(),
-                api().getMachines(),
+                api().getAdminMachines(),
                 api().getRequests(),
                 api().getBookings()
             ]);
@@ -1361,25 +1361,35 @@ let current = validViews.has(initialView)
                                 <b>Logomarca</b>
 
                                 <p>
-                                    Formatos PNG, JPG ou WebP, até 5 MB.
-                                    A imagem será redimensionada para
-                                    a demonstração.
+                                    ${isApiMode()
+                                        ? "No modo API, a logomarca precisa estar hospedada em uma URL HTTP ou HTTPS."
+                                        : "Formatos PNG, JPG ou WebP, até 5 MB. A imagem será redimensionada para a demonstração."}
                                 </p>
 
-                                <label
-                                    class="btn btn-small btn-outline logo-upload"
-                                >
-                                    ${A.ico("upload", 16)}
-                                    Trocar logo
-
-                                    <input
-                                        id="logoInput"
-                                        type="file"
-                                        accept="image/png,image/jpeg,image/webp"
-                                        hidden
-                                    >
-
-                                </label>
+                                ${isApiMode() ? `
+                                    <label class="field field-full">
+                                        URL pública da logomarca
+                                        <input
+                                            id="companyLogoUrl"
+                                            name="logoUrl"
+                                            type="url"
+                                            maxlength="2048"
+                                            value="${A.safe(company.logoUrl || "")}"
+                                            placeholder="https://site.com/logo.png"
+                                        >
+                                    </label>
+                                ` : `
+                                    <label class="btn btn-small btn-outline logo-upload">
+                                        ${A.ico("upload", 16)}
+                                        Trocar logo
+                                        <input
+                                            id="logoInput"
+                                            type="file"
+                                            accept="image/png,image/jpeg,image/webp"
+                                            hidden
+                                        >
+                                    </label>
+                                `}
 
                                 <button
                                     type="button"
@@ -1406,7 +1416,7 @@ let current = validViews.has(initialView)
                                 }
                             )}
 
-                            ${inp(
+                            ${isApiMode() ? "" : inp(
                                 "Descrição curta",
                                 "tagline",
                                 company.tagline,
@@ -1447,7 +1457,7 @@ let current = validViews.has(initialView)
                                 }
                             )}
 
-                            ${inp(
+                            ${isApiMode() ? "" : inp(
                                 "Endereço",
                                 "address",
                                 company.address,
@@ -1477,7 +1487,7 @@ let current = validViews.has(initialView)
                                 }
                             )}
 
-                            ${inp(
+                            ${isApiMode() ? "" : inp(
                                 "E-mail",
                                 "email",
                                 company.email,
@@ -1552,7 +1562,7 @@ let current = validViews.has(initialView)
                             </h3>
 
                             <p>
-                                ${A.safe(company.tagline)}
+                                ${A.safe(isApiMode() ? company.description : company.tagline)}
                             </p>
 
                             <span>
@@ -1866,37 +1876,55 @@ let current = validViews.has(initialView)
         }
 
         if (action === "reject-request") {
-
-            const confirmed = confirm(
-                "Recusar esta solicitação?"
-            );
-
-            if (!confirmed) {
-                return;
-            }
-
             const request = d.requests.find(
-                (item) => item.id === id
+                (item) => String(item.id) === String(id)
             );
+            if (!request || request.status !== "pendente") return;
 
-            if (!request || request.status !== "pendente") {
+            if (isApiMode()) {
+                // PATCH /v1/admin/orders/:id/reject exige { reason }.
+                openModal(`
+                    <div class="modal-header">
+                        <div class="eyebrow eyebrow-soft">ANÁLISE DA SOLICITAÇÃO</div>
+                        <h2>Recusar pedido ${A.safe(request.protocol || request.id)}</h2>
+                        <p>Informe o motivo que será registrado no Backend.</p>
+                    </div>
+                    <form id="rejectRequestForm">
+                        <label class="field field-full">
+                            Motivo da recusa
+                            <textarea name="reason" rows="3" maxlength="500" required
+                                placeholder="Explique por que o pedido não pôde ser aprovado."></textarea>
+                        </label>
+                        <div class="modal-actions">
+                            <button type="button" class="btn btn-outline" data-admin-close>Cancelar</button>
+                            <button type="submit" class="btn btn-primary">Confirmar recusa</button>
+                        </div>
+                    </form>
+                `);
+                $("#rejectRequestForm").addEventListener("submit", async (event) => {
+                    event.preventDefault();
+                    const reason = String(new FormData(event.currentTarget).get("reason") || "").trim();
+                    if (!reason || reason.length > 500) {
+                        A.toast("Informe um motivo de até 500 caracteres.", "error");
+                        return;
+                    }
+                    const sucesso = await concluirAcaoApi(
+                        () => api().rejectRequest(id, reason),
+                        "Solicitação recusada no servidor. Agora notifique o cliente.",
+                        event.currentTarget.querySelector('[type="submit"]')
+                    );
+                    if (sucesso) notifyDialog(id);
+                });
                 return;
             }
-            if (isApiMode()) {
-                return concluirAcaoApi(
-                    () => api().rejectRequest(id),
-                    "Solicitação recusada no servidor."
-                );
-            }
+
+            if (!confirm("Recusar esta solicitação?")) return;
             request.status = "recusado";
             request.decidedAt = new Date().toISOString();
-
-            A.write(d);
-
-            render();
-
-            A.toast("Solicitação recusada.");
-
+            if (A.write(d)) {
+                render();
+                A.toast("Solicitação recusada.");
+            }
             return;
         }
 
@@ -2037,9 +2065,9 @@ let current = validViews.has(initialView)
         const imageOptions = [
 
             // Máquinas
-            ['pc_case', 'Pá-carregadeira Case'],
-            ['pc_cat', 'Pá-carregadeira CAT'],
-            ['pc_komatsu', 'Pá-carregadeira Komatsu'],
+            ['pc_case', 'PC Case'],
+            ['pc_cat', 'PC CAT'],
+            ['pc_komatsu', 'PC Komatsu'],
 
             ['retro_case', 'Retroescavadeira Case'],
             ['retro_cat', 'Retroescavadeira CAT'],
@@ -2321,6 +2349,9 @@ let current = validViews.has(initialView)
         const partnerInput = partnerFields.querySelector(
             '[name="partner"]'
         );
+        const partnerContactInput = partnerFields.querySelector(
+            '[name="partnerContact"]'
+        );
 
         function atualizarPropriedade() {
 
@@ -2333,6 +2364,9 @@ let current = validViews.has(initialView)
             // Torna o proprietário obrigatório para terceiros.
             if (partnerInput) {
                 partnerInput.required = isThirdParty;
+            }
+            if (partnerContactInput) {
+                partnerContactInput.required = isThirdParty && isApiMode();
             }
         }
 
@@ -3168,7 +3202,13 @@ Sua solicitação ${request.id} para ${
 
                 <div class="form-grid">
 
-                    ${inp(
+                    ${isApiMode() ? `
+                        <p class="form-support">
+                            Local registrado na solicitação:
+                            <strong>${A.safe(request.location || "Não informado")}</strong>.
+                            A API não permite alterar esse campo durante a aprovação.
+                        </p>
+                    ` : inp(
                         "Local de utilização",
                         "location",
                         request.location,
@@ -3215,7 +3255,7 @@ Sua solicitação ${request.id} para ${
                 form.get("location") || ""
             ).trim();
 
-            if (!location) {
+            if (!isApiMode() && !location) {
 
                 A.toast(
                     "Informe o local de utilização.",
@@ -3227,7 +3267,7 @@ Sua solicitação ${request.id} para ${
 
             if (isApiMode()) {
                 return concluirAcaoApi(
-                    () => api().approveRequest(id, { location }),
+                    () => api().approveRequest(id, {}),
                     "Solicitação aprovada no servidor. Agora notifique o cliente.",
                     event.currentTarget.querySelector('[type="submit"]')
                 ).then(sucesso => {
@@ -3348,7 +3388,7 @@ Sua solicitação ${request.id} para ${
         ----------------------------
         */
 
-        $("#logoInput").addEventListener("change", async (event) => {
+        $("#logoInput")?.addEventListener("change", async (event) => {
 
             const file = event.target.files?.[0];
 
@@ -3406,9 +3446,18 @@ Sua solicitação ${request.id} para ${
         $("#clearLogo").addEventListener("click", () => {
 
             modalLogo = "assets/logo-generica.svg";
-
+            const logoUrlInput = $("#companyLogoUrl");
+            if (logoUrlInput) logoUrlInput.value = "";
             $("#companyLogoPreview").src = modalLogo;
 
+        });
+
+        // No modo API, exibe somente a prévia de uma URL HTTP(S).
+        $("#companyLogoUrl")?.addEventListener("change", (event) => {
+            const value = String(event.currentTarget.value || "").trim();
+            if (value && !/^https?:\/\//i.test(value)) return;
+            modalLogo = value || "assets/logo-generica.svg";
+            $("#companyLogoPreview").src = modalLogo;
         });
 
         /*
@@ -3506,7 +3555,13 @@ Sua solicitação ${request.id} para ${
                     form.get("brand") || "#278445"
                 ),
 
-                logo: modalLogo
+                logo: isApiMode()
+                    ? (String(form.get("logoUrl") || "").trim() || "assets/logo-generica.svg")
+                    : modalLogo,
+
+                logoUrl: isApiMode()
+                    ? (String(form.get("logoUrl") || "").trim() || null)
+                    : (d.company.logoUrl ?? null)
             };
 
             if (isApiMode()) {
