@@ -4,9 +4,9 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-alloc_link}
       POSTGRES_USER: ${POSTGRES_USER:-alloc}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - alloc-staging-db:/var/lib/postgresql/data
     healthcheck:
@@ -22,13 +22,13 @@ services:
     env_file:
       - ./backend/.env.staging
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-alloc}:${POSTGRES_PASSWORD:-change-me}@database:5432/${POSTGRES_DB:-alloc_link}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-alloc}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@database:5432/${POSTGRES_DB:-alloc_link}
       NODE_ENV: production
     depends_on:
       database:
         condition: service_healthy
     ports:
-      - "3000:3000"
+      - "127.0.0.1:${HOST_BACKEND_PORT:-3000}:3000"
 
 volumes:
   alloc-staging-db:

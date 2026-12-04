@@ -78,6 +78,7 @@ Configurações disponíveis:
 | `DB_POOL_MAX` | `10` | Limite de conexões simultâneas do pool |
 | `JWT_SECRET` | — | Segredo usado para assinar tokens administrativos; obrigatório e forte em produção |
 | `JWT_EXPIRES_IN_SECONDS` | `3600` | Validade do token administrativo |
+| `TRUST_PROXY_HOPS` | `0` | Quantidade de proxies confiáveis à frente da API |
 
 > ⚠️ **Atenção:** O arquivo `.env` contém credenciais e configurações locais e **nunca deve ser versionado no Git**.
 

@@ -37,6 +37,7 @@ beforeEach(() => {
 describe('Orders API', () => {
   it('cria uma solicitacao publica pendente sem reservar estoque', async () => {
     mockedQuery
+      .mockResolvedValueOnce({ rows: [{ count: 1, retry_after: 60 }], rowCount: 1 } as never)
       .mockResolvedValueOnce({ rows: [{ id: '7' }], rowCount: 1 } as never)
       .mockResolvedValueOnce({ rows: [orderRow], rowCount: 1 } as never);
 
@@ -50,24 +51,45 @@ describe('Orders API', () => {
       });
 
     expect(response.status).toBe(201);
-    expect(response.body.data).toEqual(expect.objectContaining({ protocol: 'REQ-TEST-001', status: 'PENDING' }));
-    expect(mockedQuery).toHaveBeenCalledTimes(2);
-    expect(mockedQuery.mock.calls[1][0]).toContain('INSERT INTO solicitacoes');
-    expect(mockedQuery.mock.calls[1][0]).not.toContain('alocacoes');
+    expect(response.body.data).toEqual(expect.objectContaining({ orderId: '21', protocol: 'REQ-TEST-001', status: 'PENDING' }));
+    expect(mockedQuery).toHaveBeenCalledTimes(3);
+    expect(mockedQuery.mock.calls[2][0]).toContain('INSERT INTO solicitacoes');
+    expect(mockedQuery.mock.calls[2][0]).not.toContain('alocacoes');
   });
 
   it('valida os campos do pedido antes de consultar o banco', async () => {
+    mockedQuery.mockResolvedValueOnce({ rows: [{ count: 1, retry_after: 60 }], rowCount: 1 } as never);
+
     const response = await request(app)
       .post('/api/v1/orders')
       .send({ customer: { name: 'Cliente', phone: '123' }, items: [{ machineId: 7, quantity: 0 }] });
 
     expect(response.status).toBe(422);
     expect(response.body.error.code).toBe('INVALID_ORDER');
-    expect(mockedQuery).not.toHaveBeenCalled();
+    expect(mockedQuery).toHaveBeenCalledTimes(1);
+  });
+
+  it('bloqueia novas solicitações quando o limite persistente é excedido', async () => {
+    mockedQuery.mockResolvedValueOnce({ rows: [{ count: 21, retry_after: 42 }], rowCount: 1 } as never);
+
+    const response = await request(app)
+      .post('/api/v1/orders')
+      .send({
+        customer: { name: 'Cliente', phone: '11999999999' },
+        items: [{ machineId: 7, quantity: 1 }],
+        period: { startDate: '2026-12-10', endDate: '2026-12-12' },
+      });
+
+    expect(response.status).toBe(429);
+    expect(response.body.error.code).toBe('RATE_LIMITED');
+    expect(response.headers['retry-after']).toBe('42');
+    expect(mockedQuery).toHaveBeenCalledTimes(1);
   });
 
   it('lista solicitacoes somente para o administrador', async () => {
-    mockedQuery.mockResolvedValueOnce({ rows: [orderRow], rowCount: 1 } as never);
+    mockedQuery
+      .mockResolvedValueOnce({ rows: [{ total: '1' }], rowCount: 1 } as never)
+      .mockResolvedValueOnce({ rows: [orderRow], rowCount: 1 } as never);
 
     const response = await request(app)
       .get('/api/v1/admin/orders?status=PENDING')
@@ -75,6 +97,38 @@ describe('Orders API', () => {
 
     expect(response.status).toBe(200);
     expect(response.body.data[0]).toEqual(expect.objectContaining({ protocol: 'REQ-TEST-001', status: 'PENDING' }));
+    expect(response.body.meta).toEqual({ page: 1, limit: 12, total: 1 });
+  });
+
+  it('aplica paginaÃ§Ã£o limitada na listagem administrativa', async () => {
+    mockedQuery
+      .mockResolvedValueOnce({ rows: [{ total: '25' }], rowCount: 1 } as never)
+      .mockResolvedValueOnce({ rows: [orderRow], rowCount: 1 } as never);
+
+    const response = await request(app)
+      .get('/api/v1/admin/orders?page=2&limit=1')
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.meta).toEqual({ page: 2, limit: 1, total: 25 });
+    expect(mockedQuery.mock.calls[1][0]).toContain('LIMIT');
+    expect(mockedQuery.mock.calls[1][0]).toContain('OFFSET');
+  });
+
+  it('rejeita periodos excessivamente longos antes de consultar o banco', async () => {
+    mockedQuery.mockResolvedValueOnce({ rows: [{ count: 1, retry_after: 60 }], rowCount: 1 } as never);
+
+    const response = await request(app)
+      .post('/api/v1/orders')
+      .send({
+        customer: { name: 'Cliente', phone: '11999999999' },
+        items: [{ machineId: 7, quantity: 1 }],
+        period: { startDate: '2020-01-01', endDate: '2022-01-01' },
+      });
+
+    expect(response.status).toBe(422);
+    expect(response.body.error.code).toBe('INVALID_ORDER');
+    expect(mockedQuery).toHaveBeenCalledTimes(1);
   });
 
   it('aprova com lock da solicitacao e da maquina, criando uma alocacao', async () => {

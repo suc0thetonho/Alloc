@@ -12,16 +12,17 @@ No PowerShell:
 Copy-Item backend/.env.staging.example backend/.env.staging
 ```
 
-Troque `JWT_SECRET`, `POSTGRES_PASSWORD` e `CORS_ORIGIN` antes de compartilhar
-o ambiente. O arquivo `.env.staging` nao deve ser commitado.
+Preencha `JWT_SECRET` com um valor aleatorio de pelo menos 32 caracteres,
+`POSTGRES_PASSWORD` com uma senha forte e `CORS_ORIGIN` com a origem real antes
+de compartilhar o ambiente. O arquivo `.env.staging` nao deve ser commitado.
 
 ## Subir a homologacao
 
 ```powershell
-docker compose -f docker-compose.staging.yml up --build -d
+docker compose --env-file backend/.env.staging -f docker-compose.staging.yml up --build -d
 ```
 
-O backend fica em `http://localhost:3000`. As migrations `01`, `05` e `06`
+O backend fica em `http://localhost:3000`. As migrations `01`, `05`, `06` e `07`
 sao executadas no start do container e registradas na tabela
 `schema_migrations`, portanto reiniciar o backend nao repete migrations.
 
@@ -35,8 +36,18 @@ Invoke-RestMethod http://localhost:3000/api/v1/machines
 Para acompanhar logs e encerrar o ambiente:
 
 ```powershell
-docker compose -f docker-compose.staging.yml logs -f backend
-docker compose -f docker-compose.staging.yml down
+docker compose --env-file backend/.env.staging -f docker-compose.staging.yml logs -f backend
+docker compose --env-file backend/.env.staging -f docker-compose.staging.yml down
+```
+
+As portas do banco e da API ficam vinculadas ao loopback do host por padrao.
+Em um ambiente externo, publique a API por um proxy TLS e mantenha o
+PostgreSQL apenas na rede interna.
+
+Para executar os testes dentro do estagio de compilacao:
+
+```powershell
+docker build --target test --file backend/Dockerfile .
 ```
 
 O compose e o Dockerfile deixam o ambiente pronto para um servico de

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { query, withTransaction } from '../database/client';
 import type { PoolClient } from 'pg';
+import { exceedsMaximumPeriod, MAX_PERIOD_DAYS } from '../utils/period';
 
 type AllocationRow = {
   id: string;
@@ -58,6 +59,7 @@ function validatePayload(body: AllocationPayload, partial: boolean): string | nu
   if ((!partial || 'startDate' in body) && !isDate(body.startDate)) return 'startDate deve estar no formato YYYY-MM-DD.';
   if ((!partial || 'endDate' in body) && !isDate(body.endDate)) return 'endDate deve estar no formato YYYY-MM-DD.';
   if (body.startDate !== undefined && body.endDate !== undefined && String(body.endDate) < String(body.startDate)) return 'endDate deve ser igual ou posterior a startDate.';
+  if (typeof body.startDate === 'string' && typeof body.endDate === 'string' && exceedsMaximumPeriod(body.startDate, body.endDate)) return `O periodo deve ter no maximo ${MAX_PERIOD_DAYS} dias.`;
   if ((!partial || 'quantity' in body) && (!Number.isInteger(body.quantity) || Number(body.quantity) <= 0)) return 'quantity deve ser um número inteiro maior que zero.';
   return null;
 }
@@ -177,6 +179,7 @@ export async function getMachineAvailabilityController(req: Request, res: Respon
   if (!machineId) return errorResponse(res, 400, 'INVALID_ID', 'O ID da máquina deve ser um número inteiro positivo.');
   if (!isDate(startDate) || !isDate(endDate)) return errorResponse(res, 422, 'INVALID_PERIOD', 'startDate e endDate são obrigatórios no formato YYYY-MM-DD.');
   if (endDate < startDate) return errorResponse(res, 422, 'INVALID_PERIOD', 'endDate deve ser igual ou posterior a startDate.');
+  if (exceedsMaximumPeriod(startDate, endDate)) return errorResponse(res, 422, 'PERIOD_TOO_LONG', `O periodo deve ter no maximo ${MAX_PERIOD_DAYS} dias.`);
 
   const result = await checkAvailability(machineId, startDate, endDate, 1);
   if (!result.machine) return errorResponse(res, 404, 'MACHINE_NOT_FOUND', 'Máquina não encontrada.');

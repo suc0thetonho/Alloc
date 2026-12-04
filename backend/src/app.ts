@@ -7,6 +7,7 @@ import healthRoutes from './routes/health.routes';
 const app: Application = express();
 
 // Middlewares essenciais
+app.set('trust proxy', env.TRUST_PROXY_HOPS);
 app.use(cors({ origin: env.CORS_ORIGIN }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

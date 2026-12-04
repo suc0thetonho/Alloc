@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Request, Response } from 'express';
 import type { PoolClient } from 'pg';
 import { query, withTransaction } from '../database/client';
+import { exceedsMaximumPeriod, MAX_PERIOD_DAYS } from '../utils/period';
 
 type OrderStatus = 'pendente' | 'aprovada' | 'recusada';
 
@@ -45,6 +46,10 @@ type OrderPayload = {
   endDate?: unknown;
   location?: unknown;
 };
+
+const DEFAULT_PAGE = 1;
+const DEFAULT_LIMIT = 12;
+const MAX_LIMIT = 100;
 
 const ORDER_FIELDS = new Set([
   'customer', 'items', 'period', 'deliveryLocation', 'notes',
@@ -92,6 +97,11 @@ function validEmail(value: unknown): value is string | null {
   return value === null || (typeof value === 'string' && value.length <= 255 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value));
 }
 
+function positiveInteger(value: unknown, fallback: number): number {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 function statusFromPublic(value: OrderStatus): 'PENDING' | 'APPROVED' | 'REJECTED' {
   return value === 'pendente' ? 'PENDING' : value === 'aprovada' ? 'APPROVED' : 'REJECTED';
 }
@@ -136,6 +146,11 @@ function parseOrderPayload(body: OrderPayload): { values?: {
     : { name: body.customerName, phone: body.customerPhone, email: body.customerEmail };
   const period = isRecord(body.period) ? body.period : body;
   const deliveryLocation = isRecord(body.deliveryLocation) ? body.deliveryLocation : undefined;
+  const deliveryLocationFields = ['address', 'city', 'state', 'notes'];
+  const unknownLocationFields = deliveryLocation
+    ? Object.keys(deliveryLocation).filter((field) => !deliveryLocationFields.includes(field))
+    : [];
+  if (unknownLocationFields.length > 0) return { error: `Campos de deliveryLocation nao permitidos: ${unknownLocationFields.join(', ')}.` };
   const items = Array.isArray(body.items) ? body.items : [{ machineId: body.machineId, quantity: body.quantity }];
   if (items.length !== 1 || !isRecord(items[0])) return { error: 'A solicitacao deve conter exatamente uma maquina.' };
 
@@ -148,7 +163,13 @@ function parseOrderPayload(body: OrderPayload): { values?: {
   const startDate = period.startDate;
   const endDate = period.endDate;
   const locationValue = deliveryLocation?.address ?? body.location;
-  const location = locationValue === undefined || locationValue === null ? null : String(locationValue).trim();
+  const locationParts = [
+    deliveryLocation?.address,
+    [deliveryLocation?.city, deliveryLocation?.state].filter((value) => value !== undefined && value !== null && value !== '').join(' / '),
+  ];
+  const location = deliveryLocation
+    ? locationParts.filter((value) => typeof value === 'string' && value.trim()).join(' - ').trim() || null
+    : locationValue === undefined || locationValue === null ? null : typeof locationValue === 'string' ? locationValue.trim() : null;
 
   if (!customerName || customerName.length > 120) return { error: 'customer.name e obrigatorio e deve ter ate 120 caracteres.' };
   if (!customerPhone) return { error: 'customer.phone deve conter entre 8 e 20 digitos.' };
@@ -157,8 +178,20 @@ function parseOrderPayload(body: OrderPayload): { values?: {
   if (!Number.isInteger(quantity) || Number(quantity) <= 0) return { error: 'items[0].quantity deve ser um inteiro maior que zero.' };
   if (!isDate(startDate) || !isDate(endDate)) return { error: 'period.startDate e period.endDate devem estar no formato YYYY-MM-DD.' };
   if (endDate < startDate) return { error: 'endDate deve ser igual ou posterior a startDate.' };
+  if (exceedsMaximumPeriod(startDate, endDate)) return { error: `period deve ter no maximo ${MAX_PERIOD_DAYS} dias.` };
+  if (deliveryLocation && ![deliveryLocation.address, deliveryLocation.city, deliveryLocation.state].every((value) => value === undefined || value === null || typeof value === 'string')) {
+    return { error: 'deliveryLocation.address, city e state devem ser textos.' };
+  }
+  if (deliveryLocation?.state !== undefined && deliveryLocation.state !== null && String(deliveryLocation.state).trim().length > 2) {
+    return { error: 'deliveryLocation.state deve ter ate 2 caracteres.' };
+  }
+  if (body.location !== undefined && body.location !== null && typeof body.location !== 'string') {
+    return { error: 'location deve ser um texto.' };
+  }
   if (location !== null && location.length > 160) return { error: 'deliveryLocation.address deve ter ate 160 caracteres.' };
-  const notes = body.notes === undefined || body.notes === null ? null : String(body.notes).trim();
+  const noteValues = [body.notes, deliveryLocation?.notes].filter((value) => value !== undefined && value !== null);
+  if (noteValues.some((value) => typeof value !== 'string')) return { error: 'notes deve ser um texto.' };
+  const notes = noteValues.length === 0 ? null : noteValues.map((value) => String(value).trim()).filter(Boolean).join('\n');
   if (notes !== null && notes.length > 1000) return { error: 'notes deve ter ate 1000 caracteres.' };
 
   return {
@@ -250,6 +283,7 @@ export async function createOrderController(req: Request, res: Response): Promis
   res.status(201).json({
     success: true,
     data: {
+      orderId: order.id,
       protocol: order.protocol,
       status: statusFromPublic(order.status),
       createdAt: order.created_at,
@@ -259,6 +293,9 @@ export async function createOrderController(req: Request, res: Response): Promis
 }
 
 export async function listOrdersController(req: Request, res: Response): Promise<void> {
+  const page = positiveInteger(req.query.page, DEFAULT_PAGE);
+  const limit = Math.min(positiveInteger(req.query.limit, DEFAULT_LIMIT), MAX_LIMIT);
+  const offset = (page - 1) * limit;
   const values: unknown[] = [];
   const filters: string[] = [];
   const status = req.query.status === undefined ? null : mapStatus(req.query.status);
@@ -285,8 +322,17 @@ export async function listOrdersController(req: Request, res: Response): Promise
     return errorResponse(res, 422, 'INVALID_PERIOD', 'endDate deve ser igual ou posterior a startDate.');
   }
   const where = filters.length ? ` WHERE ${filters.join(' AND ')}` : '';
-  const result = await query<OrderRow>(`${ORDER_SELECT}${where} ORDER BY s.criado_em DESC, s.id DESC`, values);
-  res.status(200).json({ success: true, data: result.rows.map(orderData), meta: { total: result.rows.length } });
+  const countResult = await query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM solicitacoes s${where}`, values);
+  const dataValues = [...values, limit, offset];
+  const result = await query<OrderRow>(
+    `${ORDER_SELECT}${where} ORDER BY s.criado_em DESC, s.id DESC LIMIT $${dataValues.length - 1} OFFSET $${dataValues.length}`,
+    dataValues,
+  );
+  res.status(200).json({
+    success: true,
+    data: result.rows.map(orderData),
+    meta: { page, limit, total: Number(countResult.rows[0]?.total ?? 0) },
+  });
 }
 
 export async function getOrderController(req: Request, res: Response): Promise<void> {
@@ -295,6 +341,9 @@ export async function getOrderController(req: Request, res: Response): Promise<v
   const result = await query<OrderRow>(`${ORDER_SELECT} WHERE s.id = $1`, [id]);
   const order = result.rows[0];
   if (!order) return errorResponse(res, 404, 'ORDER_NOT_FOUND', 'Solicitacao nao encontrada.');
+  if (exceedsMaximumPeriod(order.start_date, order.end_date)) {
+    return errorResponse(res, 422, 'ORDER_PERIOD_TOO_LONG', `O periodo da solicitacao excede o limite de ${MAX_PERIOD_DAYS} dias.`);
+  }
 
   const machine = await query<MachineStockRow>(
     `SELECT id::text, nome AS name, quantidade_total AS total_units,
@@ -321,11 +370,20 @@ export async function getOrderController(req: Request, res: Response): Promise<v
 export async function approveOrderController(req: Request, res: Response): Promise<void> {
   const id = parseId(req.params.id);
   if (!id) return errorResponse(res, 400, 'INVALID_ID', 'O ID da solicitacao deve ser um numero inteiro positivo.');
+  const approvalNotes = req.body?.notes === undefined
+    ? undefined
+    : typeof req.body.notes === 'string' && req.body.notes.trim().length <= 1000
+      ? req.body.notes.trim() || null
+      : null;
+  if (req.body?.notes !== undefined && approvalNotes === null && req.body.notes !== '') {
+    return errorResponse(res, 422, 'INVALID_NOTES', 'notes deve ser um texto com ate 1000 caracteres.');
+  }
   const result = await withTransaction(async (client) => {
     const orderResult = await client.query<OrderRow>(`${ORDER_SELECT} WHERE s.id = $1 FOR UPDATE`, [id]);
     const order = orderResult.rows[0];
     if (!order) return { kind: 'not-found' as const };
     if (order.status !== 'pendente') return { kind: 'already-decided' as const, order };
+    if (exceedsMaximumPeriod(order.start_date, order.end_date)) return { kind: 'period-too-long' as const };
     const machineResult = await client.query<MachineStockRow>(
       `SELECT id::text, nome AS name, quantidade_total AS total_units,
               quantidade_manutencao AS maintenance_units
@@ -342,7 +400,12 @@ export async function approveOrderController(req: Request, res: Response): Promi
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id::text`,
       [order.machine_id, order.id, order.customer_name, order.location, order.start_date, order.end_date, order.quantity],
     );
-    await client.query('UPDATE solicitacoes SET status = \'aprovada\' WHERE id = $1', [id]);
+    await client.query(
+      approvalNotes === undefined
+        ? 'UPDATE solicitacoes SET status = \'aprovada\' WHERE id = $1'
+        : 'UPDATE solicitacoes SET status = \'aprovada\', observacoes = $1 WHERE id = $2',
+      approvalNotes === undefined ? [id] : [approvalNotes, id],
+    );
     const updated = await client.query<OrderRow>(
       `${ORDER_SELECT} WHERE s.id = $1`,
       [id],
@@ -352,6 +415,7 @@ export async function approveOrderController(req: Request, res: Response): Promi
 
   if (result.kind === 'not-found') return errorResponse(res, 404, 'ORDER_NOT_FOUND', 'Solicitacao nao encontrada.');
   if (result.kind === 'already-decided') return errorResponse(res, 409, 'ORDER_ALREADY_DECIDED', 'A solicitacao ja foi analisada.');
+  if (result.kind === 'period-too-long') return errorResponse(res, 422, 'ORDER_PERIOD_TOO_LONG', `O periodo da solicitacao excede o limite de ${MAX_PERIOD_DAYS} dias.`);
   if (result.kind === 'machine-not-found') return errorResponse(res, 404, 'MACHINE_NOT_FOUND', 'Maquina da solicitacao nao encontrada.');
   if (result.kind === 'insufficient-stock') return errorResponse(res, 409, 'INSUFFICIENT_STOCK', 'Nao ha unidades livres para todo o periodo solicitado.');
 

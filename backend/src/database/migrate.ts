@@ -10,7 +10,12 @@ const schemaDirectory = path.resolve(
   'banco de dados',
 );
 
-const migrationNames = ['01_estrutura_inicial.sql', '05_ped08_maquinas_terceiros.sql', '06_ped11_solicitacoes.sql'];
+const migrationNames = [
+  '01_estrutura_inicial.sql',
+  '05_ped08_maquinas_terceiros.sql',
+  '06_ped11_solicitacoes.sql',
+  '07_ped13_rate_limit.sql',
+];
 
 async function main(): Promise<void> {
   try {
