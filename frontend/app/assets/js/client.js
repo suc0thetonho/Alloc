@@ -224,13 +224,21 @@
         const unavailable = st.maint === st.total;
         const statusUnknown = !st.known && !unavailable;
 
+        const hasFutureBooking = state.bookings.some(b =>
+            String(b.machineId) === String(m.id) &&
+            b.status === "ativa" &&
+            b.start > A.dayISO()
+        );
+
         const text = unavailable
             ? "Em manutenção"
             : statusUnknown
                 ? "Consulte a disponibilidade"
-                : st.free > 0
-                    ? `${st.free} disponível${st.free === 1 ? "" : "is"} agora`
-                    : "Sem unidades livres hoje";
+                : hasFutureBooking && st.total === 1
+                    ? "Reservado para datas futuras"
+                    : st.free > 0
+                        ? `${st.free} disponível${st.free === 1 ? "" : "is"} agora`
+                        : "Nenhuma unidade disponível hoje";
 
         return `
             <article class="machine-compact-card">

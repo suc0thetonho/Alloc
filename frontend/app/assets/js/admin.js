@@ -11,6 +11,13 @@ ALLOC LINK — PAINEL ADMINISTRATIVO
     const A = window.Alloc;
     const isApiMode = () => window.AllocConfig?.mode === "api";
 
+    // Mostra o aviso apenas enquanto o Frontend usa dados demonstrativos.
+    function atualizarIndicadorDemo() {
+        const indicador = document.querySelector("#demoIndicator, .demo-pill");
+        if (!indicador) return;
+        indicador.hidden = window.AllocConfig?.mode !== "local";
+    }
+
     let apiAuthenticated = false;
     let operacaoApiEmAndamento = false;
 
@@ -865,14 +872,6 @@ let current = validViews.has(initialView)
                                 Editar
                             </button>
 
-                            <button
-                                class="btn btn-small btn-subtle"
-                                data-action="toggle-maintenance"
-                                data-id="${A.safe(machine.id)}"
-                            >
-                                Ajustar manutenção
-                            </button>
-
                         </div>
 
                     </div>
@@ -1725,10 +1724,6 @@ let current = validViews.has(initialView)
             return machineDialog(id);
         }
 
-        if (action === "toggle-maintenance") {
-            return machineDialog(id);
-        }
-
         /*
         ----------------------------
         AÇÕES DE ALOCAÇÕES
@@ -1743,42 +1738,118 @@ let current = validViews.has(initialView)
             return bookingDialog(id);
         }
 
+        
         if (action === "end-booking") {
 
-            const confirmed = confirm(
-                "Encerrar esta alocação e liberar o equipamento?"
-            );
-
-            if (!confirmed) {
-                return;
-            }
-
             const booking = d.bookings.find(
-                (item) => item.id === id
+                (item) => String(item.id) === String(id)
             );
 
             if (!booking) {
+                A.toast("Alocação não encontrada.", "error");
                 return;
             }
 
-            if (isApiMode()) {
-                return concluirAcaoApi(
-                    () => api().endBooking(id),
-                    "Alocação encerrada no servidor."
-                );
-            }
+            // Abre um modal personalizado em vez do confirm().
+            openModal(`
+                <div class="confirm-end">
 
-            booking.status = "encerrada";
-            booking.endedAt = new Date().toISOString();
+                    <div class="confirm-end-icon">!</div>
 
-            A.write(d);
+                    <h2 id="confirmEndTitle">
+                        Encerrar alocação?
+                    </h2>
 
-            render();
+                    <p class="confirm-end-description">
+                        Deseja realmente encerrar esta alocação?
+                        O equipamento será liberado para
+                        novas locações.
+                    </p>
 
-            A.toast("Alocação encerrada.");
+                    <div class="confirm-end-info">
+                        <span>Cliente</span>
+                        <strong>
+                            ${A.safe(booking.customer || "Não informado")}
+                        </strong>
+
+                        <span>Período</span>
+                        <strong>
+                            ${A.brDate(booking.start)}
+                            até
+                            ${A.brDate(booking.end)}
+                        </strong>
+                    </div>
+
+                    <div class="confirm-end-actions">
+
+                        <button
+                            type="button"
+                            class="btn btn-outline"
+                            data-admin-close
+                        >
+                            Cancelar
+                        </button>
+
+                        <button
+                            type="button"
+                            class="btn btn-confirm-end"
+                            id="confirmEndBooking"
+                        >
+                            Confirmar encerramento
+                        </button>
+
+                    </div>
+
+                </div>
+            `);
+
+            // Vincula a confirmação ao botão personalizado.
+            const confirmButton = $("#confirmEndBooking");
+
+            confirmButton.focus();
+
+            confirmButton.addEventListener("click", async () => {
+
+                if (confirmButton.disabled) return;
+
+                if (isApiMode()) {
+                    confirmButton.textContent = "Encerrando...";
+
+                    const sucesso = await concluirAcaoApi(
+                        () => api().endBooking(id),
+                        "Alocação encerrada com sucesso.",
+                        confirmButton
+                    );
+
+                    if (!sucesso && confirmButton.isConnected) {
+                        confirmButton.textContent =
+                            "Confirmar encerramento";
+                    }
+
+                    return;
+                }
+
+                confirmButton.disabled = true;
+                confirmButton.textContent = "Encerrando...";
+
+                booking.status = "encerrada";
+                booking.endedAt = new Date().toISOString();
+
+                if (A.write(d)) {
+                    closeModal();
+                    render();
+                    A.toast("Alocação encerrada com sucesso.");
+                } else {
+                    confirmButton.disabled = false;
+                    confirmButton.textContent =
+                        "Confirmar encerramento";
+                    A.toast("Não foi possível encerrar.", "error");
+                }
+            });
 
             return;
         }
+
 
         /*
         ----------------------------
@@ -1935,7 +2006,7 @@ let current = validViews.has(initialView)
             model: "",
             purpose: "",
             description: "",
-            image: "retroescavadeira",
+            image: "retro_case",
             origin: "propria",
             partner: "",
             partnerContact: "",
@@ -1964,10 +2035,22 @@ let current = validViews.has(initialView)
         }).join("");
 
         const imageOptions = [
-            ["retroescavadeira", "Retroescavadeira"],
-            ["trator-esteira", "Trator de esteira"],
-            ["pa-carregadeira", "Pá carregadeira"],
-            ["motoniveladora", "Motoniveladora"]
+
+            // Máquinas
+            ['pc_case', 'Pá-carregadeira Case'],
+            ['pc_cat', 'Pá-carregadeira CAT'],
+            ['pc_komatsu', 'Pá-carregadeira Komatsu'],
+
+            ['retro_case', 'Retroescavadeira Case'],
+            ['retro_cat', 'Retroescavadeira CAT'],
+
+            ['trator_esteira', 'Trator de esteira'],
+
+            // Caminhões
+            ['caminhao', 'Caminhão toco'],
+            ['caminhao-3-4', 'Caminhão 3/4'],
+            ['caminhao-6x4', 'Caminhão 6x4'],
+            ['caminhao_trucado', 'Caminhão trucado']
         ].map(([value, label]) => {
 
             const selected = machine.image === value
@@ -3518,6 +3601,8 @@ Sua solicitação ${request.id} para ${
 
     function init() {
 
+        atualizarIndicadorDemo();
+
         /*
         ----------------------------
         ÍCONES DO MENU
@@ -3730,8 +3815,6 @@ Sua solicitação ${request.id} para ${
 
         if (isApiMode()) {
             // O modo API nunca usa a sessão e as credenciais de demonstração.
-            const demo = document.querySelector(".demo-pill");
-            if (demo) demo.textContent = "Conectado à API";
             document.querySelectorAll(".demo-credentials, .login-disclaimer")
                 .forEach((element) => { element.hidden = true; });
 

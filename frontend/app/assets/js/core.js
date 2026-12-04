@@ -436,7 +436,7 @@
 
         for (const b of state.bookings) {
             if (
-                b.machineId !== machineId ||
+                String(b.machineId) !== String(machineId) ||
                 b.status !== 'ativa' ||
                 b.id === ignoreBookingId ||
                 !rangesOverlap(
@@ -497,7 +497,7 @@
         ignoreBookingId = null
     ) {
         const machine = state.machines.find(
-            (m) => m.id === machineId
+            (m) => String(m.id) === String(machineId)
         );
 
         if (
@@ -665,20 +665,42 @@
     ========================================================
     */
 
-    // Identifica a ilustração da máquina
-    const assetFor = (m) => {
-        const supportedImages = [
-            'retroescavadeira',
-            'trator-esteira',
-            'pa-carregadeira',
-            'motoniveladora'
-        ];
+    // Identifica a imagem correspondente à máquina
+    const MACHINE_IMAGES = {
 
-        const image = supportedImages.includes(m.image)
-            ? m.image
-            : 'retroescavadeira';
+        // Pá-carregadeiras
+        pc_case: 'assets/images/maquinas/pc_case.png',
+        pc_cat: 'assets/images/maquinas/pc_cat.png',
+        pc_komatsu: 'assets/images/maquinas/pc_komatsu.png',
 
-        return 'assets/' + image + '.svg';
+        // Retroescavadeiras
+        retro_case: 'assets/images/maquinas/retro_case.png',
+        retro_cat: 'assets/images/maquinas/retro_cat.png',
+
+        // Tratores
+        trator_esteira: 'assets/images/maquinas/trator_esteira.png',
+
+        // Caminhões
+        caminhao: 'assets/images/caminhao/caminha_toco.png',
+        'caminhao-3-4': 'assets/images/caminhao/caminhao_3-4.png',
+        'caminhao-6x4': 'assets/images/caminhao/caminhao6x4.png',
+        caminhao_trucado: 'assets/images/caminhao/trucado.png',
+
+        // Compatibilidade com cadastros antigos
+        retroescavadeira: 'assets/images/maquinas/retro_case.png',
+        'trator-esteira': 'assets/images/maquinas/trator_esteira.png',
+        'pa-carregadeira': 'assets/images/maquinas/pc_case.png'
+    };
+
+    // Retorna a imagem correspondente
+    const assetFor = (machine) => {
+
+        const image = String(machine?.image || '')
+            .trim()
+            .toLowerCase();
+
+        return MACHINE_IMAGES[image] ||
+            'assets/images/maquinas/retro_case.png';
     };
 
     /*
