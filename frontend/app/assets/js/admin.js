@@ -3858,7 +3858,10 @@ Sua solicitação ${request.id} para ${
         window.addEventListener("storage", (event) => {
 
             if (!isApiMode() && event.key === "alloclink_app_demo_v1") {
-                location.reload();
+                if (canLogin()) {
+                    // Re-renderiza somente a tela atual ao receber dados da outra aba.
+                    showPage(current);
+                }
             }
         });
 
