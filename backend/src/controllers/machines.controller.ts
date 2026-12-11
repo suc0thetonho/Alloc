@@ -47,7 +47,7 @@ const MACHINE_FIELDS = new Set([
 const MACHINE_SELECT = `
   SELECT id::text, nome AS name, categoria AS type, marca AS brand,
          modelo AS model, finalidade AS purpose, descricao AS description,
-         imagem_url, origem AS origin, nome_parceiro AS partner_name,
+         imagem_url AS image_url, origem AS origin, nome_parceiro AS partner_name,
          contato_parceiro AS partner_contact,
          quantidade_total AS total_units,
          quantidade_manutencao AS maintenance_units,
@@ -181,7 +181,7 @@ export async function listMachinesController(req: Request, res: Response): Promi
   const machinesResult = await query<MachineRow>(
     `SELECT id::text, nome AS name, categoria AS type, marca AS brand,
             modelo AS model, finalidade AS purpose, descricao AS description,
-            imagem_url, origem AS origin, nome_parceiro AS partner_name,
+            imagem_url AS image_url, origem AS origin, nome_parceiro AS partner_name,
             contato_parceiro AS partner_contact,
             quantidade_total AS total_units,
             quantidade_manutencao AS maintenance_units,
