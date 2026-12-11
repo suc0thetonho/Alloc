@@ -1,9 +1,4 @@
 
-/*
- * Alloc Link — MVP demonstrativo
- * Dados locais, sem servidor.
- */
-
 (function () {
     'use strict';
     const isApiMode = () => window.AllocConfig?.mode === "api";

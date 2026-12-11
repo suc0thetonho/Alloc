@@ -260,8 +260,17 @@ let current = validViews.has(initialView)
         current = view;
 
         // Mantém a URL sincronizada com a página aberta.
-        if (location.hash !== `#${view}`) {
-            history.replaceState(null, "", `#${view}`);
+        const adminPath = new URL("admin/index.html", document.baseURI);
+
+        if (
+            location.pathname !== adminPath.pathname ||
+            location.hash !== `#${view}`
+        ) {
+            history.replaceState(
+                null,
+                "",
+                `${adminPath.pathname}#${view}`
+            );
         }
 
         $("#currentSection").textContent = "Administração";
@@ -1074,7 +1083,7 @@ let current = validViews.has(initialView)
                         </div>
 
                         <div class="request-id">
-                            Protocolo ${A.safe(request.id)}
+                            Protocolo ${A.safe(request.protocol || request.id)}
                             •
                             ${A.brDate(String(request.createdAt || "").slice(0, 10))}
                         </div>
@@ -2934,28 +2943,33 @@ let current = validViews.has(initialView)
         if (request.status === "aprovado") {
 
             return `
-Olá, ${request.name}! ✅
-Sua solicitação foi APROVADA pela ${company.name}.
+            Olá, ${request.name}! ✅
+            Sua solicitação foi APROVADA pela ${company.name}.
 
-Protocolo: ${request.id}
-Equipamento: ${machine?.name || "Máquina"}
-Quantidade: ${request.quantity || 1} unidade(s)
-Período: ${A.brDate(request.start)} a ${A.brDate(request.end)}
+            Protocolo: ${request.protocol || request.id}
+            Equipamento: ${machine?.name || "Máquina"}
+            Quantidade: ${request.quantity || 1} unidade(s)
+            Período: ${A.brDate(request.start)} a ${A.brDate(request.end)}
 
-A contratação foi confirmada. Em caso de dúvidas, fale conosco.
-            `.trim();
+            A contratação foi confirmada. Em caso de dúvidas, fale conosco.
+                        `.trim();
         }
 
+        const motivo = String(request.rejectionReason || "").trim();
+
         return `
-Olá, ${request.name}!
-Sua solicitação ${request.id} para ${
-    machine?.name || "o equipamento"
-} (de ${A.brDate(request.start)} a ${
-    A.brDate(request.end)
-}) não pôde ser aprovada pela ${
-    company.name
-}. Entre em contato para consultar outras datas.
-        `.trim();
+            Olá, ${request.name}!
+
+            Sua solicitação de locação não pôde ser aprovada pela ${company.name}.
+
+            📋 Protocolo: ${request.protocol || request.id}
+            🚜 Equipamento: ${machine?.name || "Máquina"}
+            📅 Período: ${A.brDate(request.start)} a ${A.brDate(request.end)}
+
+            ${motivo ? `❌ Motivo da recusa: ${motivo}` : "Não foi informado um motivo para a recusa."}
+
+            Caso deseje, entre em contato conosco para verificar outras datas ou equipamentos disponíveis.
+            `.trim();
     }
 
     function notifyDialog(id) {
@@ -3144,7 +3158,7 @@ Sua solicitação ${request.id} para ${
                 </div>
 
                 <h2>
-                    Aprovar pedido ${A.safe(request.id)}
+                    Aprovar pedido ${A.safe(request.protocol || request.id)}
                 </h2>
 
                 <p>
